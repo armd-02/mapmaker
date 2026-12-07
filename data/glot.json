@@ -19,6 +19,7 @@
     "request_server_error": {"ja": "サーバーからの応答：", "en": "Server response:"},
     "request_previous_server_error": {"ja": "前の接続先からの応答：", "en": "Previous server response:"},
     "request_retry_server": {"ja": "接続先：{server}", "en": "Server: {server}"},
+    "request_retry_switch": {"ja": "接続に失敗したため切り替え：{failed} → {next}", "en": "Switching after a connection failure: {failed} → {next}"},
     "request_retrying": {"ja": "自動再試行中です（再試行 {attempt}/{total}回）。", "en": "Retrying automatically (retry {attempt}/{total})."},
     "request_try_later": {"ja": "自動再試行は行いません。しばらく時間を置いてから、もう一度操作してください。", "en": "No further automatic retries will be made. Please wait a while and try again."},
     "request_try_after": {"ja": "自動再試行は行いません。少なくとも{seconds}秒待ってから、もう一度操作してください。", "en": "No further automatic retries will be made. Please wait at least {seconds} seconds and try again."},

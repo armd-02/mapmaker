@@ -704,18 +704,21 @@ class MapMaker {
             winCont.modal_text(def_msg, false);
         };
         for (let key of LayerCont.styles) if (Conf.style[LayerCont.palette][key].zoom <= acquisitionZoom) targets.push(key);
+        const libraryRequest = typeof MapMakerResources === 'undefined' ? null
+            : this.retryRequest(() => MapMakerResources.script('turf'), 'request_stage_library');
         const dataRequest = this.retryRequest(() => {
             lastProgressTenths = null;
             return overPassCont.get(targets, progress, nowzoom, acquisitionZoom);
-        }, 'request_stage_map', overPassCont.getRetryCount());
-        const ready = typeof MapMakerResources === 'undefined' ? dataRequest
-            : Promise.allSettled([dataRequest, this.retryRequest(() => MapMakerResources.script('turf'), 'request_stage_library')])
+        }, 'request_stage_map', overPassCont.getRetryCount(), overPassCont.requestServer);
+        const ready = libraryRequest
+            ? Promise.allSettled([dataRequest, libraryRequest])
                 .then(results => {
                     // Wait for both operations before closing their shared progress dialog.
                     const failed = results.find(result => result.status === 'rejected');
                     if (failed) throw failed.reason;
                     return results[0].value;
-                });
+                })
+            : dataRequest;
         ready.then(async (ovanswer) => {
             winCont.modal_text(glot.get("loading_prepare"), false);
             await waitPaint();
@@ -916,8 +919,9 @@ class MapMaker {
         return `${glot.get(error?.requestStage || stage)}：${this.requestFailureReason(error)}${status}${this.requestServerMessage(error)}<br><br>${later}`;
     }
 
-    retryRequest(task, stage, retryCount = 2) {
-        winCont.modal_text?.(`${glot.get(stage)}：${glot.get('request_loading')}`, false);
+    retryRequest(task, stage, retryCount = 2, initialServer) {
+        const connection = initialServer ? '\n' + glot.get('request_retry_server').replace('{server}', initialServer) : '';
+        winCont.modal_text?.(`${glot.get(stage)}：${glot.get('request_loading')}${connection}`, false);
         const attempts = [];
         return Basic.retry(async () => {
             try { return await task(); }
@@ -934,7 +938,13 @@ class MapMaker {
         }, retryCount, {onRetry: notice => {
             const key = notice.waiting ? 'request_retry_wait' : 'request_retrying';
             const server = notice.error?.retryServer;
-            const serverText = server ? '\n' + glot.get('request_retry_server').replace('{server}', String(server)) : '';
+            const failedServer = notice.error?.requestServer;
+            let serverText = '';
+            if (server && failedServer && failedServer !== server) {
+                serverText = '\n' + glot.get('request_retry_switch').replace('{failed}', failedServer).replace('{next}', server);
+            } else if (server) {
+                serverText = '\n' + glot.get('request_retry_server').replace('{server}', server);
+            }
             const previousText = notice.error?.serverMessage ? '\n' + glot.get('request_previous_server_error') + ' ' +
                 String(notice.error.serverMessage).slice(0, 601) : '';
             const message = glot.get(key).replace('{seconds}', Math.ceil(notice.delayMs / 1000))
@@ -969,7 +979,8 @@ class MapMaker {
                 answer = { geojson: geojsons, targets: geojsons.map(() => [key]) };
                 mapMaker.addCopyright(Conf.osm[key].copyright);
             } else {
-                answer = await this.retryRequest(() => overPassCont.get([key]), 'request_stage_poi', overPassCont.getRetryCount());
+                answer = await this.retryRequest(() => overPassCont.get([key]), 'request_stage_poi',
+                    overPassCont.getRetryCount(), overPassCont.requestServer);
             }
             if (!cached && (!Array.isArray(answer?.geojson) || answer.geojson.length === 0)) {
                 throw Object.assign(new Error('No POI data'), { noData: true });

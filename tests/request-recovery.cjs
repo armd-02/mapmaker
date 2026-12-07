@@ -23,7 +23,7 @@ function setup(language){
   assert.equal(attempts,3);assert.deepEqual(delays,[1000,2000]);
   assert.ok(messages.some(text=>text.includes(translations.request_retry_wait[language].replace('{seconds}',1).replace('{attempt}',1).replace('{total}',2))));
   assert.ok(messages.some(text=>text.includes(translations.request_retrying[language].replace('{attempt}',2).replace('{total}',2))));
-  // Exercise real server rotation: both retry notices name the upcoming endpoint.
+  // Exercise real server rotation, including a retry from an overseas host to Sakura.
   vm.runInContext(fs.readFileSync('lib/application/overpass-controller.js','utf8'),box);
   box.Conf.system=JSON.parse(fs.readFileSync('data/config-system.jsonc','utf8')).system;
   assert.equal(box.Conf.system.OverPassServer.length,4);
@@ -39,16 +39,19 @@ function setup(language){
    return 'downloaded';
   };
   for(const stage of ['request_stage_map','request_stage_poi']){
-   requested.length=0;messages.length=0;controller.UseServer=0;
-   assert.equal(await maker.retryRequest(()=>controller.get([]),stage,controller.getRetryCount()),'downloaded');
+   requested.length=0;messages.length=0;controller.UseServer=stage==='request_stage_map'?0:3;
+   assert.equal(await maker.retryRequest(()=>controller.get([]),stage,controller.getRetryCount(),controller.requestServer),'downloaded');
    assert.equal(controller.getRetryCount(),3);
-   assert.deepEqual(requested,['armd-01.sakura.ne.jp','overpass-api.de','overpass.private.coffee','maps.mail.ru']);
-   const notices=messages.filter(text=>text.includes('\n'));
+   const hosts=['armd-01.sakura.ne.jp','overpass-api.de','overpass.private.coffee','maps.mail.ru'];
+   assert.deepEqual(requested,stage==='request_stage_map'?hosts:[hosts.at(-1),...hosts.slice(0,-1)]);
+   const initialLabel=translations.request_retry_server[language].replace('{server}',requested[0]);
+   assert.ok(messages[0].endsWith(initialLabel),'first notice names the initial server');
+   const notices=messages.slice(1);
    assert.equal(notices.length,6);
    requested.slice(1).forEach((host,i)=>{
-    const label=translations.request_retry_server[language].replace('{server}',host);
-    assert.ok(notices[i*2].endsWith(label),'waiting notice names next server');
-    assert.ok(notices[i*2+1].endsWith(label),'connecting notice names actual server');
+    const label=translations.request_retry_switch[language].replace('{failed}',requested[i]).replace('{next}',host);
+    assert.ok(notices[i*2].endsWith(label),'waiting notice names both servers');
+    assert.ok(notices[i*2+1].endsWith(label),'connecting notice names both servers');
    });
   }
   // Server-specific refusal must not stop the other hosts; never retry the refused host.
